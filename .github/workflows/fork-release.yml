@@ -44,7 +44,7 @@ jobs:
       - name: Verify signing certificate
         run: |
           APK=launcher/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" > certificate.txt
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" | tee certificate.txt
           grep -qi '2646bae78a77424025750bc2cf53246fc2811123275b1c8946caa241238932cb' certificate.txt
           cp "$APK" CleanYourTV.apk
 
