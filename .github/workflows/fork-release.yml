@@ -34,12 +34,16 @@ jobs:
           mkdir -p ~/.android
           printf '%s' "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
           chmod 600 ~/.android/debug.keystore
+          echo "ANDROID_KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android > keystore-info.txt
+          grep -i SHA256 keystore-info.txt
+          grep -qi '26:46:BA:E7:8A:77:42:40:25:75:0B:C2:CF:53:24:6F:C2:81:11:23:27:5B:1C:89:46:CA:A2:41:23:89:32:CB' keystore-info.txt
 
       - name: Build and test
         working-directory: launcher
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease
 
       - name: Verify signing certificate
         run: |
