@@ -3,6 +3,10 @@ name: Fork APK Build
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/fork-release.yml'
+      - 'launcher/**'
+      - '!launcher/**/*.md'
     tags: ['fork-*']
   workflow_dispatch:
 
@@ -14,6 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate release notes
+        if: startsWith(github.ref, 'refs/tags/fork-')
+        run: |
+          test -s "docs/releases/$GITHUB_REF_NAME.md" || {
+            echo "::error::Missing version-specific release notes"
+            exit 1
+          }
 
       - uses: actions/setup-java@v4
         with:
@@ -64,6 +76,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: CleanYourTV-APK
@@ -74,4 +88,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" CleanYourTV.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --generate-notes
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md"

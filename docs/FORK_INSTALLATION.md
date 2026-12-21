@@ -8,7 +8,7 @@ warnings before modifying any stock launcher components.
 ## 1. Install the launcher APK
 
 Download the APK from this fork's [Releases](https://github.com/Bigdeath/cleanyourtv/releases)
-when a release is available, or build the `launcher` module locally:
+using the signed `CleanYourTV.apk` asset, or build the `launcher` module locally:
 
 ```sh
 cd launcher
@@ -114,3 +114,14 @@ adb -s YOUR_TV_IP:5555 shell pidof com.gathin.tvhome
 A missing script, missing local-ADB authorization, or a different remote input
 device will prevent some features from working. Avoid publicly sharing logs
 that contain private network addresses or service URLs.
+
+## Updating an existing installation
+
+Use the signed APK from the fork's GitHub Releases and install
+it with `adb install -r` to preserve existing application data.
+The APK must use the same signing certificate as the installed app.
+
+Do not uninstall the existing launcher merely to bypass a
+signature mismatch.
+
+See [release history](FORK_RELEASE_NOTES.md).

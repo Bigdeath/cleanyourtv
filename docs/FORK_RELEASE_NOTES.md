@@ -1,4 +1,11 @@
-# CleanYourTV extended fork – first public build
+# Extended Fork – Release history
+
+## December 21, 2026
+- [v3.7.0 – fork-2026.12.21-1](releases/fork-2026.12.21-1.md)
+
+## October 22, 2026
+
+### CleanYourTV extended fork – first public build
 
 Based on upstream CleanYourTV, including changes through upstream fork baseline `30626a8`.
 

@@ -93,3 +93,9 @@ Validation:
 - Dock positions and screensaver activation tested on TV.
 - Screensaver Binder compatibility on other devices unverified.
 - Long-term ADB authorization stability still to be verified.
+
+## Releases
+
+- [Current release notes](releases/fork-2026.12.21-1.md)
+- [Release history](FORK_RELEASE_NOTES.md)
+- [Installation guide](FORK_INSTALLATION.md)

@@ -1,13 +1,25 @@
 <!-- EXTENDED-FORK-INTRO -->
-> **Extended fork – Bigdeath/cleanyourtv:** This fork adds dynamic HTTP/HTTPS
-> wallpapers (including Immich Kiosk), configurable crossfades, Google TV remote
-> button mapping, and an optional Cast recovery workaround. **The remote/Cast
-> watchers require separate ADB TCP setup and installation of two scripts**;
-> downloading the APK alone does not activate these features. Tested primarily
-> on a Google TV Streamer running Android 14. The Netflix button may keep its
-> built-in system action. See [fork installation](docs/FORK_INSTALLATION.md),
-> [fork features](docs/FORK_FEATURES.md), and
-> [releases](https://github.com/Bigdeath/cleanyourtv/releases).
+> ## CleanYourTV – Extended Fork
+>
+> **Current release: v3.7.0 – December 2026**
+>
+> - Dynamic HTTP/HTTPS wallpapers and Immich Kiosk support
+> - Configurable wallpaper refresh and crossfade
+> - Adjustable dock position and background opacity
+> - Live layout preview and persistent settings
+> - App Library in the top bar
+> - Google TV remote button customization
+> - Native screensaver activation via Back
+> - Optional Cast recovery and local ADB supervisor
+>
+> Primarily tested on Google TV Streamer (Android 14).
+> Remote and Cast watchers require separate ADB setup.
+> The Netflix button may retain its original system action.
+>
+> **[Download APK](https://github.com/Bigdeath/cleanyourtv/releases/latest)**
+> · [Installation](docs/FORK_INSTALLATION.md)
+> · [Features](docs/FORK_FEATURES.md)
+> · [Release notes](docs/releases/fork-2026.12.21-1.md)
 >
 > Original project: [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv).
 <!-- /EXTENDED-FORK-INTRO -->
