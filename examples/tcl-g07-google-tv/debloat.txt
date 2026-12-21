@@ -62,6 +62,109 @@
 #   KEYCODE_TCL_YOUTUBE:com.google.android.youtube.tv, 4099:com.amazon.amazonvideo.livingroom.
 # tools/b64push.py worked here (md5 match). Screenshots of Live TV and HDMI are 0 bytes; Netflix's are black.
 #
+# Also tested 2026-10-20 to 10-24 on a fourth unit in Brazil, same software as the third (V8-R51AT01-LF1V126,
+# incremental AR07, patch 2024-12-05), Bluetooth remote "TCL_RC902V_MG" on event3; launcher as Home through
+# reboots and four days of use:
+# - Gear sent KEY_FORWARDMAIL (233) as keycode 4077 here too; settings_key_keycodes 4077 with HOME_KEY_SERVICE=1
+#   fixed it (enabled and bound for user 0, then pressed on the real remote). It was SystemUI's
+#   TOGGLE_NOTIFICATION_HANDLER_PANEL, which only launcherx answers.
+# - Wi-Fi: setupwraith owned one of the five saved networks (an old one, not the network in use) and Android
+#   deleted only that one when setupwraith was disabled. Check the creator of every saved network, not just the
+#   current one: `dumpsys wifi`, then the cname= of each.
+# - com.tcl.micmanager and com.google.android.apps.nbu.smartconnect.tv were disabled for four days with no effect
+#   noticed (voice was off by choice, so the mic was not used).
+# - With com.tcl.channelplus off, the "free channels" stay listed with no picture: the Input panel's
+#   "Pressione para Canais gratuitos" row and the TV app's channel list. `pm clear com.tcl.suspension` swaps
+#   the panel's channel row for recent apps. The TV app's list is fetched by com.tcl.tv itself (it runs as
+#   uid 1000) and is not kept in TvProvider, so nothing on the TV removes it short of DNS blocking; the owner
+#   re-enabled channelplus and the channels played at once (streams from amagi.tv).
+# - ttvs's update screen (Settings > System > About > Software update > Network update > System update) cannot
+#   be started over adb (needs com.tcl.permission.START_CHECK_SYSTEMUPDATE) and blocks screenshots. With ttvs
+#   enabled for the check, V8-R51AT01-LF1V126 was the latest version on 2026-10-20; ttvs was off otherwise.
+# - Used RAM 150 s after boot: 1294 MB stock, 1004 MB debloated, 1019 MB with the launcher (MemAvailable
+#   683 -> 662 -> 801 MB).
+#
+# Also tested 2026-10-25 on a fifth unit, a Hitachi CDH-LE554KSMART26 (TCL-built re-badge for Latin America,
+# client HIT-LA-RTD51A-S1), same software as the third and fourth (V8-R51AT01-LF1V126, incremental AR07),
+# Bluetooth remote "HI_RC902V_MA" on event2. Tested on one day only, with a reboot; I will report back if
+# anything breaks.
+# - Applied in five batches with screenshots; launcher/ installed with HOME_KEY_SERVICE=1, settings_key_keycodes
+#   4077 and app_keys KEYCODE_TCL_NETFLIX, KEYCODE_TCL_YOUTUBE and 4099 (Prime Video), as on the fourth unit.
+#   With the real remote: Home, Back, Input (source panel), Gear (settings), Netflix, YouTube, Prime Video and
+#   the mic (Assistant) all work, and holding volume up still ramps with the helper on.
+# - Kept by choice: ttvs (updates), voice, T-Solo, com.tcl.gallery and com.tcl.ui_mediaCenter. Chromecast
+#   (mediashell) was disabled by choice on this unit.
+# - Already disabled at the factory: com.tcl.dashboard, com.tcl.notereminder, com.tcl.usercenter,
+#   com.tcl.MultiScreenInteraction_TV, com.tcl.smartalexa, au.com.stan.and, tv.wuaki.apptv. pm disable-user
+#   answers "Shell cannot change component state" for the first four; that is their factory state, not a refusal.
+#   None of the disabled packages came back after the reboot.
+# - Wi-Fi: an old saved network belonged to setupwraith (not the one in use), so tools/disable.sh skipped it.
+#   `cmd wifi list-networks` then `cmd wifi forget-network <id>` removed that network over adb, and setupwraith
+#   was disabled with the TV still on Wi-Fi.
+# - The remote's Guard and Channel buttons open TGuard and TCL Live, so they do nothing once those are off.
+#
+# Also checked 2026-11-04 on another TCL G07 unit in Brazil (Android TV 11, software
+# V8-R51AT01-LF1V126.020732, incremental AR07, security patch 2024-12-05):
+# - Ethernet remained connected after setupwraith was disabled and saved Wi-Fi profiles were cleared by choice,
+#   including after a reboot.
+# - In one post-change session, Home, Input, Settings, Netflix, YouTube and the Assistant microphone buttons
+#   worked on the physical remote; holding Volume+ repeated as expected. HDMI/AV playback was not tested.
+# - Kept enabled by choice: Netflix, YouTube, Prime Video, Disney+, Max, Spotify, Play Store, Google Assistant,
+#   Alexa (installed on this unit), Chromecast, Miracast, MagiConnect and the firmware updater. Long-term use
+#   was not tested.
+#
+# Reported 2026-11-17 for a TCL 55P61B in Spain (product G07_4K_GB_NF, board rtd2851a, Android 11 / SDK 30,
+# build RP1A.200622.001 incremental AR07, software V8-R51AT01-LF1V138, security patch 2025-12-05, 2 GB, es-ES
+# and Europe/Madrid, #2519). The owner applied their own 43-package
+# selection rather than this file, so this is a record of the model, not a list to run:
+# - 27 of the 43 are lines this file already carries, and com.tcl.suspension is one it keeps on purpose.
+# - Three more are in the DO NOT DISABLE block below: com.tcl.initsetup, com.tcl.keyhelp and
+#   com.tcl.factory.view. The report does not say whether the Input key's source panel or the remote's key
+#   help still worked with them off.
+# - The rest are not in this file: six AOSP extras (talkback, printspooler, wallpaper.livepicker, deskclock,
+#   providers.calendar, providers.contacts), the two this file leaves enabled as unclear (com.tcl.micmanager,
+#   com.google.android.apps.nbu.smartconnect.tv), the three it records as already off at the factory on other
+#   units (au.com.stan.and, tv.wuaki.apptv, com.tcl.smartalexa) and launcherx, which the install script
+#   disables itself. The report does not name the launcher that was Home on that set.
+# - One app was uninstalled for user 0 (tv.easyplay.android) rather than disabled. Nothing here uninstalls:
+#   tools/restore.sh enables what a list disabled, so an uninstall is outside what its Undo can put back.
+# - The set had a 23-day uptime, 72 boots in total, so nothing here says the packages survived a reboot: the
+#   AR07 units above were re-enabled at boot for com.tcl.notereminder and com.tcl.usercenter.
+#
+# Also tested 2026-11-21 on a unit in Spain (product G07_4K_GB_NF, board rtd2851a, client TCL-EU-RTD51A-S1,
+# Android 11 / SDK 30, build RP1A.200622.001 incremental AR07, software V8-R51AT01-LF1V138,
+# security patch 2025-12-05, 2 GB RAM, es-ES, Bluetooth remote BT_RC833_U1). Tested in one session with one
+# reboot check (not yet lived with for several days); Home and the launcher came back cleanly after reboot:
+# - Disabled 36 packages with `pm disable-user --user 0` (none uninstalled): the telemetry/ad/promo/preload
+#   subset from this list (guard, useragreement, feedback, partnersetup, onetimeinitializer, gtvpai,
+#   waterfall.overseas, dashboard, messagebox, tv.tclhome_passive, notereminder, usercenter, esticker,
+#   hotelmenu, tcl.android.webview, browser, gallery, ui_mediaCenter, MultiScreenInteraction_TV, miracast,
+#   videos, youtube.tvmusic, play.games, syncadapters.calendar, setupwraith, launcherx, dreamx), plus
+#   AOSP extras (providers.calendar, providers.contacts, printspooler) and 6 unused streaming apps.
+# - Already disabled at the factory (`pm list packages -d --user 0`): au.com.stan.and, com.tcl.micmanager,
+#   com.tcl.smartalexa.
+# - Kept enabled by choice: com.tcl.ttvs (firmware updates), com.tcl.partnercustomizer (remote shortcuts),
+#   com.tcl.channelplus (to avoid unplayable ghost channels in Live TV), com.tcl.t_solo (Bluetooth audio),
+#   voice (com.google.android.katniss, com.tcl.assistant, com.google.android.tv.assistant), Chromecast
+#   (com.google.android.apps.mediashell), and 6 user apps (Netflix, YouTube, Disney+, Prime Video, Spotify,
+#   Steam Link).
+# - Wi-Fi: an older saved network belonged to setupwraith, while the active network belonged to
+#   com.android.tv.settings (uid 1000). Disabling setupwraith kept the active Wi-Fi connection intact.
+# - Launcher (`com.gathin.tvhome`) installed with HOME_KEY_SERVICE=1, ClockDream screensaver, 6-column dock,
+#   `live_tv_package=com.tcl.tv`, `live_tv_input_id=com.tcl.tvinput/.TDTVInputService/HW1413742848`, and
+#   `hidden_apps` (`com.tcl.tv`, `com.tcl.notereminder`, `com.tcl.usercenter`). `gamepad_passthrough=true`
+#   was compiled in but not yet tested with a Bluetooth controller in Steam Link.
+# - Remote (`BT_RC833_U1`, verified on the real remote): Home, Input, Settings, Netflix, YouTube, Prime Video,
+#   voice mic, and held volume all worked. The Live TV (antenna) button stopped working with launcherx off
+#   (`dumpsys window policy` routes KEYCODE_GUIDE to launcherx); mapping `scan:365`, `4001`, `172`, `170`,
+#   and `scan:377` to `input:com.tcl.tvinput/.TDTVInputService/HW1413742848` in `app_keys` restored direct
+#   antenna TV switching. (The profile/person button was launcherx-only; LIST works inside Live TV and Info
+#   works on active TV/HDMI signals.)
+# - Physical HDMI & console gaming verified on HDMI 1 (Xbox Series X): video/audio, Game Master, ALLM,
+#   and HDMI-CEC TV power-on/power-off from the console all worked. (TCL firmware hides Game Master under
+#   Settings > System while on Android Home and shows it again on an active HDMI console signal.)
+# - MemAvailable after debloat + launcher: ~755 MB (out of 2 GB RAM).
+#
 # DO NOT DISABLE: com.tcl.tv (Live TV, HDMI playback), com.tcl.tvinput (tuner, HDMI and AV inputs),
 # com.tcl.suspension (Quick Panel, also the Input key's source panel), com.tcl.keyhelp (remote virtual keys),
 # com.tcl.autopair, com.google.android.tv.remote.service, com.tcl.inputmethod.international (the keyboard),
@@ -82,7 +185,7 @@ com.google.android.onetimeinitializer
 
 # 2. Content and ad services
 com.tcl.waterfall.overseas                 # content "waterfall" recommendations
-com.tcl.channelplus                        # TCL Live FAST channels (a TV input)
+com.tcl.channelplus                        # TCL Live FAST channels (a TV input); without it they stay listed, unplayable
 com.tcl.dashboard                          # TCL Home panel, promos
 com.tcl.partnercustomizer                  # TCL tweaks to Google TV home rows
 com.tcl.messagebox                         # pushed messages and promos

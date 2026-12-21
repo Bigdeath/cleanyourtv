@@ -1,5 +1,7 @@
 # TCL 50DP660 (50DP660*, product "Percee TV", MediaTek MT5658, board platform mt5891, armv7).
 # Android TV 8.0 (API 26), firmware V8-T658T01-LF1V602, build OTT1.180130.001, kernel 3.10.79.
+# Also verified on TCL L49C2US (49-inch C2 series, same product "Percee TV", tcl_eu, mt5891,
+# firmware V8-T658T01-LF1V570, build OTT1.180130.001, security patch 2020-07-05, ~2 GB RAM).
 # Checked on a real TV. Companion package list: examples/tcl-50dp660/debloat.txt.
 #
 # ---- ADB -------------------------------------------------------------------------------------
@@ -7,7 +9,8 @@
 #   Settings > Picture > Advanced Settings > Brightness, highlight Contrast, type 1 9 5 0
 #   > Other > ADB > ON
 #   Settings > About > Build (OK x7) > Developer options > USB debugging > ON
-#   adb connect <ip>:5555 , then accept the RSA prompt on the TV
+#   Reboot the TV once if the RSA prompt does not appear on screen (so UsbDebuggingManager
+#   binds to the newly started adbd socket), then adb connect <ip>:5555 and accept the prompt.
 # The two switches do different things: the factory one starts adbd (persist.sys.usb.config=adb),
 # the developer one makes the "Allow USB debugging?" dialog appear. Without the second one every
 # attempt ends as "unauthorized" with nothing on screen, which reads like a network fault.
@@ -65,6 +68,25 @@
 # Only step 3 re-provisions the vendor data. After a reflash the Wi-Fi MAC came back and Netflix
 # and the Play Store started working; Widevine stayed at L3 (software CDM), so HD tiers may not be
 # available. Steps 1-2 alone leave the set broken indefinitely.
+#
+# ---- A reboot into the setup wizard, and no way back over ADB ---------------------------------
+# Seen on a TCL 55DC760 (same product "Percee TV", device tcl_eu, mt5891, firmware
+# V8-T658T01-LF1V602, build OTT1.180130.001), a week after a list based on
+# examples/tcl-50dp660/debloat.txt: com.google.android.tvlauncher, com.tcl.partnercustomizer,
+# android.autoinstalls.config.tcl.device and two of the three PERSISTENT packages disabled,
+# com.gathin.tvhome Home, and one control reboot passed.
+# Then a spontaneous reboot came up in the first-run wizard. The language choice works, and
+# after a minute or two the screen is black with only power working, on every power cycle;
+# 5555 refuses. The set is not bricked: with the stock launcher disabled the wizard has no Home
+# to hand over to, and adb_enabled is 0 again, so tools/restore.sh cannot run. Flashing the full
+# firmware over USB (step 3 above) brought it back and wiped /data.
+# What the reflashed set does instead, three control reboots so far: com.google.android.tvlauncher,
+# com.tcl.partnercustomizer, android.autoinstalls.config.tcl.device and all three PERSISTENT
+# packages left enabled, 20 packages disabled, and Home reached through stock_home_redirect with
+# the key helper filtering Home presses, plus home_long_press_home. user_setup_complete and
+# adb_enabled stay 1. Disabling the PERSISTENT packages buys nothing here anyway - see the note
+# at the bottom of the list.
+# Report: https://github.com/Gathin23/cleanyourtv/issues/4071
 #
 # ---- Audio jack ------------------------------------------------------------------------------
 # After a power cut the set keeps playing through the internal speakers with the 3.5 mm plug in.

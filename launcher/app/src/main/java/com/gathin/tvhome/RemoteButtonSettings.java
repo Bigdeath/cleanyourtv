@@ -88,6 +88,14 @@ final class RemoteButtonSettings {
         return b.toString();
     }
 
+    // Only bootstrap a missing shell configuration; leave existing device mappings intact.
+    static String initialConfigCommand(Context ctx) {
+        String encoded = Base64.encodeToString(config(ctx).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        return "if [ ! -f /data/local/tmp/tv-buttons.conf ]; then printf %s " + encoded
+                + " | base64 -d > /data/local/tmp/tv-buttons.conf.tmp"
+                + " && mv /data/local/tmp/tv-buttons.conf.tmp /data/local/tmp/tv-buttons.conf; fi; ";
+    }
+
     static void sync(Context ctx) {
         String cfg = config(ctx);
         new Thread(() -> {

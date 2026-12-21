@@ -5,38 +5,48 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.LinearLayout;
-import android.widget.EditText;
 import android.view.ViewGroup;
-import android.view.View;
+import android.widget.EditText;
 import android.net.Uri;
 import android.widget.TextView;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Remote-friendly settings owned by the launcher; system settings stay one row away. */
 public final class LauncherSettingsActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(LauncherLocale.wrap(base));   // locale
+    }
+
     static final String EXTRA_REORDER = "com.gathin.tvhome.extra.REORDER_FROM_SETTINGS";
     private SharedPreferences choices;
     private final TextView[] columnChoices = new TextView[4];
     private final TextView[] rowChoices = new TextView[4];
-    private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
-    private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
+    private TextView dockLayoutChoice;
+    private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
+    private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
-    private TextView liveUrlChoice;
-    private TextView liveIntervalChoice;
-    private TextView liveFadeChoice;
+    private TextView liveUrlChoice, liveIntervalChoice, liveFadeChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
     private TextView followThemeChoice;
+    private TextView openOnStartChoice;
     private int columns;
     private int rowsBelowDock;
     private int dockOpacity;
+    private int dockPosition;
+    private String clockFormat;
     private boolean animations;
     private boolean advancedEffects;
 
@@ -55,6 +65,8 @@ public final class LauncherSettingsActivity extends Activity {
         columns = config.columns;
         rowsBelowDock = config.rowsBelowDock;
         dockOpacity = config.dockOpacity;
+        dockPosition = config.dockPosition;
+        clockFormat = config.clockFormat;
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
 
@@ -82,24 +94,28 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
-        int[] dockIds = {R.id.dock100, R.id.dock70, R.id.dock50, R.id.dock30};
-        for (int i = 0; i < dockIds.length; i++) {
-            final int value = DOCK_OPACITIES[i];
-            dockChoices[i] = findViewById(dockIds[i]);
-            dockChoices[i].setOnClickListener(v -> {
-                if (dockOpacity == value) return;
-                dockOpacity = value;
-                choices.edit().putInt(Config.DOCK_OPACITY_KEY, value).apply();
+        dockLayoutChoice = findViewById(R.id.dockLayoutChoice);
+        dockLayoutChoice.setOnClickListener(v -> showDockLayout());
+        int[] clockIds = {R.id.clockSystem, R.id.clock12, R.id.clock24};
+        for (int i = 0; i < clockIds.length; i++) {
+            final String value = CLOCK_FORMATS[i];
+            clockChoices[i] = findViewById(clockIds[i]);
+            clockChoices[i].setOnClickListener(v -> {
+                if (value.equals(clockFormat)) return;
+                clockFormat = value;
+                choices.edit().putString(Config.CLOCK_FORMAT_KEY, value).apply();
                 changed();
                 refresh();
             });
         }
-        // Keep the numeric choices increasing in the Hebrew reading direction. Reorder the
-        // actual views so D-pad focus follows their positions without changing the saved values.
+        // Mirror text alignment without globally opting the launcher into RTL. Numeric rows
+        // still need explicit ordering in Android's no-supportsRtl compatibility mode.
+        if (getResources().getBoolean(R.bool.rtl_menu_bar))
+            findViewById(android.R.id.content).setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         if (getResources().getBoolean(R.bool.rtl_app_grid)) {
             reverseRow(columnChoices);
             reverseRow(rowChoices);
-            reverseRow(dockChoices);
+            reverseRow(clockChoices);
         }
         addLiveWallpaperSettings();
         addRemoteButtonSettings();
@@ -127,32 +143,105 @@ public final class LauncherSettingsActivity extends Activity {
                         .show();
             }
         });
+        openOnStartChoice = findViewById(R.id.openOnStartChoice);
+        if (config.openOnStartChoice) {
+            openOnStartChoice.setVisibility(View.VISIBLE);
+            openOnStartChoice.setOnClickListener(v -> showOpenOnStartPicker());
+        }
         followThemeChoice = findViewById(R.id.followThemeChoice);
         followThemeChoice.setOnClickListener(v -> {
             if (!hasOnTvChoices()) return;
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                     .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
-                    .remove(Config.DOCK_OPACITY_KEY).remove("live_wallpaper_url").remove("live_wallpaper_interval")
-                    .remove("live_wallpaper_interval_seconds")
-                    .remove("live_wallpaper_disabled").remove("wallpaper_fade_seconds").commit();
+                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.DOCK_POSITION_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY)
+                    .remove("live_wallpaper_url").remove("live_wallpaper_interval")
+                    .remove("live_wallpaper_interval_seconds").remove("live_wallpaper_disabled")
+                    .remove("wallpaper_fade_seconds").commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
             dockOpacity = current.dockOpacity;
+            dockPosition = current.dockPosition;
+            clockFormat = current.clockFormat;
             animations = current.animations;
             advancedEffects = current.animations && current.advancedEffects;
             changed();
             refresh();
         });
-        findViewById(R.id.defaultHomeChoice).setOnClickListener(v -> {
-            Toast.makeText(this, R.string.home_settings_help, Toast.LENGTH_LONG).show();
-            open(new Intent(Settings.ACTION_HOME_SETTINGS));
-        });
+        findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->
+                open(new Intent(this, HomeSettingsActivity.class)));
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+    }
+
+    private void showDockLayout() {
+        Config config = Config.load(this);
+        DockPreview preview = new DockPreview(this, config, dockPosition < 0 ? 100 : dockPosition, dockOpacity);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(8));
+        content.addView(preview, new LinearLayout.LayoutParams(0, dp(170), 1.15f));
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(dp(20), 0, 0, 0);
+        content.addView(controls, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView positionLabel = new TextView(this);
+        TextView opacityLabel = new TextView(this);
+        android.widget.SeekBar position = new android.widget.SeekBar(this);
+        android.widget.SeekBar opacity = new android.widget.SeekBar(this);
+        position.setMax(100);
+        opacity.setMax(100);
+        position.setKeyProgressIncrement(1);
+        opacity.setKeyProgressIncrement(1);
+        position.setFocusable(true);
+        opacity.setFocusable(true);
+        position.setProgress(dockPosition < 0 ? 100 : dockPosition);
+        opacity.setProgress(dockOpacity);
+        for (View v : new View[]{positionLabel, position, opacityLabel, opacity}) {
+            controls.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        Runnable update = () -> {
+            positionLabel.setText("Position: " + position.getProgress() + " %");
+            opacityLabel.setText("Deckkraft: " + opacity.getProgress() + " %");
+            position.setContentDescription(positionLabel.getText());
+            opacity.setContentDescription(opacityLabel.getText());
+            preview.update(position.getProgress(), opacity.getProgress());
+        };
+        android.widget.SeekBar.OnSeekBarChangeListener listener = new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int value, boolean fromUser) { update.run(); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+        };
+        position.setOnSeekBarChangeListener(listener);
+        opacity.setOnSeekBarChangeListener(listener);
+        update.run();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("App-Leiste · Live-Vorschau")
+                .setView(content)
+                .setPositiveButton("Speichern", (d, w) -> {
+                    dockPosition = position.getProgress();
+                    dockOpacity = opacity.getProgress();
+                    choices.edit().putInt(Config.DOCK_POSITION_KEY, dockPosition)
+                            .putInt(Config.DOCK_OPACITY_KEY, dockOpacity).apply();
+                    changed();
+                    refresh();
+                })
+                .setNeutralButton("Zurücksetzen", (d, w) -> {
+                    choices.edit().remove(Config.DOCK_POSITION_KEY).remove(Config.DOCK_OPACITY_KEY).apply();
+                    Config current = Config.load(this);
+                    dockPosition = current.dockPosition;
+                    dockOpacity = current.dockOpacity;
+                    changed();
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null).create();
+        dialog.show();
+        int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(800));
+        if (dialog.getWindow() != null) dialog.getWindow().setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        position.requestFocus();
     }
 
     private void addLiveWallpaperSettings() {
@@ -201,6 +290,22 @@ public final class LauncherSettingsActivity extends Activity {
                     () -> row.setText(remoteButtonLabel(index))));
             host.addView(row, insert++);
         }
+        TextView authorize = settingsRow();
+        authorize.setText("ADB-Zugriff autorisieren");
+        authorize.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Lokalen ADB-Zugriff autorisieren")
+                .setMessage("Nur bei fehlender Berechtigung. Bestätige den bekannten Fingerabdruck am TV. Wenn du dem Schlüssel vertraust, wähle immer zulassen.")
+                .setPositiveButton("Anfrage starten", (d, w) -> {
+                    try {
+                        startForegroundService(new Intent(this, ButtonKeeperService.class)
+                                .setAction(ButtonKeeperService.ACTION_AUTHORIZE));
+                        Toast.makeText(this, "Autorisierung angefordert – ggf. am TV bestätigen.", Toast.LENGTH_LONG).show();
+                    } catch (RuntimeException e) {
+                        Toast.makeText(this, "ADB-Dienst konnte nicht gestartet werden", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null).show());
+        host.addView(authorize, insert);
     }
 
     private String remoteButtonLabel(int index) {
@@ -215,6 +320,8 @@ public final class LauncherSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         params.topMargin = dp(12);
         row.setLayoutParams(params);
+        row.setFocusable(true);
+        row.setClickable(true);
         return row;
     }
 
@@ -239,7 +346,7 @@ public final class LauncherSettingsActivity extends Activity {
                         edit.putBoolean("live_wallpaper_disabled", true);
                     }
                     edit.apply();
-                    setResult(RESULT_OK);
+                    changed();
                     refresh();
                 })
                 .show();
@@ -248,7 +355,7 @@ public final class LauncherSettingsActivity extends Activity {
     private void editLiveUrl() {
         EditText field = new EditText(this);
         field.setSingleLine(true);
-        field.setText(Config.load(this).liveWallpaperUrl);
+        field.setText(choices.getString("live_wallpaper_url", Config.load(this).liveWallpaperUrl));
         field.setSelectAllOnFocus(true);
         new AlertDialog.Builder(this)
                 .setTitle("Hintergrund-URL")
@@ -265,13 +372,15 @@ public final class LauncherSettingsActivity extends Activity {
                             return;
                         }
                     }
-                    choices.edit().putString("live_wallpaper_url", value).apply();
-                    setResult(RESULT_OK);
+                    choices.edit().putString("live_wallpaper_url", value)
+                            .remove(Config.WALLPAPER_CHOICE_KEY).remove("live_wallpaper_disabled").apply();
+                    changed();
                     refresh();
                 })
                 .setNeutralButton("Theme-Standard", (dialog, which) -> {
-                    choices.edit().remove("live_wallpaper_url").apply();
-                    setResult(RESULT_OK);
+                    choices.edit().remove("live_wallpaper_url").remove("live_wallpaper_disabled")
+                            .remove(Config.WALLPAPER_CHOICE_KEY).apply();
+                    changed();
                     refresh();
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
@@ -290,13 +399,13 @@ public final class LauncherSettingsActivity extends Activity {
                             .remove("live_wallpaper_interval")
                             .putInt("live_wallpaper_interval_seconds", seconds[which])
                             .apply();
-                    setResult(RESULT_OK);
+                    changed();
                     refresh();
                 })
                 .setNeutralButton("Theme-Standard", (dialog, which) -> {
                     choices.edit().remove("live_wallpaper_interval")
                             .remove("live_wallpaper_interval_seconds").apply();
-                    setResult(RESULT_OK);
+                    changed();
                     refresh();
                 })
                 .show();
@@ -316,12 +425,12 @@ public final class LauncherSettingsActivity extends Activity {
                     choices.edit()
                             .putInt("wallpaper_fade_seconds", which)
                             .apply();
-                    setResult(RESULT_OK);
+                    changed();
                     refresh();
                 })
                 .setNeutralButton("Theme-Standard", (dialog, which) -> {
                     choices.edit().remove("wallpaper_fade_seconds").apply();
-                    setResult(RESULT_OK);
+                    changed();
                     refresh();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -362,12 +471,60 @@ public final class LauncherSettingsActivity extends Activity {
                     refresh();
                 })
                 .setNeutralButton(R.string.wallpaper_theme_default, (dialog, which) -> {
-                    choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
+                    choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).remove("live_wallpaper_disabled").apply();
                     changed();
                     refresh();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** Off, then every app with a TV entry point by name. Saved at once; it is read on the next boot. */
+    private void showOpenOnStartPicker() {
+        PackageManager pm = getPackageManager();
+        List<String[]> apps = new ArrayList<>();
+        Intent tv = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        for (ResolveInfo r : pm.queryIntentActivities(tv, 0)) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(getPackageName())) continue;
+            boolean seen = false;
+            for (String[] a : apps) seen |= a[1].equals(pkg);
+            if (!seen) apps.add(new String[]{r.loadLabel(pm).toString(), pkg});
+        }
+        Collections.sort(apps, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+        String[] labels = new String[apps.size() + 1];
+        labels[0] = getString(R.string.off);
+        String current = choices.getString(OpenOnStart.KEY, "");
+        int checked = 0;
+        for (int i = 0; i < apps.size(); i++) {
+            labels[i + 1] = apps.get(i)[0];
+            if (apps.get(i)[1].equals(current)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.open_on_start_label)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 0) choices.edit().remove(OpenOnStart.KEY).apply();
+                    else {
+                        OpenOnStart.skipThisBoot(this);
+                        choices.edit().putString(OpenOnStart.KEY, apps.get(which - 1)[1]).apply();
+                    }
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** The picked app's name, its package when it is gone, or Off. */
+    private String openOnStartLabel() {
+        String pkg = choices.getString(OpenOnStart.KEY, "");
+        if (pkg.isEmpty()) return getString(R.string.off);
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
     }
 
     private static int indexOf(List<File> images, String name) {
@@ -402,8 +559,10 @@ public final class LauncherSettingsActivity extends Activity {
         for (int i = 0; i < rowChoices.length; i++) {
             rowChoices[i].setSelected(rowsBelowDock == i);
         }
-        for (int i = 0; i < dockChoices.length; i++) {
-            dockChoices[i].setSelected(dockOpacity == DOCK_OPACITIES[i]);
+        dockLayoutChoice.setText("App-Leiste: " + (dockPosition < 0 ? "Automatisch" : dockPosition + " %")
+                + " · Hintergrund " + dockOpacity + " %");
+        for (int i = 0; i < clockChoices.length; i++) {
+            clockChoices[i].setSelected(CLOCK_FORMATS[i].equals(clockFormat));
         }
         animationsChoice.setText(getString(R.string.animations_state,
                 getString(animations ? R.string.on : R.string.off)));
@@ -416,18 +575,15 @@ public final class LauncherSettingsActivity extends Activity {
                 "none".equals(wallpaperCurrent) ? getString(R.string.wallpaper_none)
                         : wallpaperCurrent != null ? wallpaperCurrent
                         : getString(R.string.wallpaper_theme_default)));
+        openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
         Config live = Config.load(this);
         liveUrlChoice.setText("Hintergrund-URL: " + (live.liveWallpaperUrl.isEmpty() ? "Aus" : live.liveWallpaperUrl));
-        int intervalSeconds = choices.getInt("live_wallpaper_interval_seconds",
-                live.wallpaperRotationMinutes * 60);
-        String intervalLabel = intervalSeconds < 60
-                ? intervalSeconds + " Sekunden"
-                : (intervalSeconds / 60) + (intervalSeconds == 60 ? " Minute" : " Minuten");
-        liveIntervalChoice.setText("Bildwechsel: " + intervalLabel);
-        int fadeSeconds = Math.max(1, Math.min(10,
-                choices.getInt("wallpaper_fade_seconds", 2)));
-        liveFadeChoice.setText("Bildübergang: " + fadeSeconds
-                + (fadeSeconds == 1 ? " Sekunde" : " Sekunden"));
+        int seconds = WallpaperPlayer.liveIntervalSeconds(choices, live.wallpaperRotationMinutes);
+        liveIntervalChoice.setText("Bildwechsel: " + (seconds < 60
+                ? seconds + " Sekunden" : seconds / 60 + (seconds == 60 ? " Minute" : " Minuten")));
+        int fade = WallpaperPlayer.fadeMillis(choices);
+        liveFadeChoice.setText("Bildübergang: " + (fade == 500 ? "500 ms" :
+                fade / 1000 + (fade == 1000 ? " Sekunde" : " Sekunden")));
         followThemeChoice.setSelected(!hasOnTvChoices());
     }
 
@@ -435,9 +591,9 @@ public final class LauncherSettingsActivity extends Activity {
         return choices.contains("columns") || choices.contains(Config.ROWS_BELOW_DOCK_KEY)
                 || choices.contains("animations") || choices.contains("advanced_effects")
                 || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(Config.DOCK_OPACITY_KEY)
+                || choices.contains(Config.DOCK_POSITION_KEY) || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY)
                 || choices.contains("live_wallpaper_url") || choices.contains("live_wallpaper_interval")
-                || choices.contains("live_wallpaper_interval_seconds")
-                || choices.contains("live_wallpaper_disabled")
+                || choices.contains("live_wallpaper_interval_seconds") || choices.contains("live_wallpaper_disabled")
                 || choices.contains("wallpaper_fade_seconds");
     }
 

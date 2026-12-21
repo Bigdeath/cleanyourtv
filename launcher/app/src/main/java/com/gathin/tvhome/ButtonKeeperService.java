@@ -29,6 +29,10 @@ public final class ButtonKeeperService extends Service {
 
     private volatile boolean running;
     private Thread worker;
+    private LocalAdb adb;
+    private final Object retryLock = new Object();
+    private boolean retryNow;
+    static final String ACTION_AUTHORIZE = "com.gathin.tvhome.AUTHORIZE_LOCAL_ADB";
 
     @Override
     public void onCreate() {
@@ -50,41 +54,61 @@ public final class ButtonKeeperService extends Service {
         startForeground(1211, notification);
 
         running = true;
+        adb = new LocalAdb(getApplicationContext());
 
         worker = new Thread(() -> {
+            int retrySeconds = 5;
+            awaitRetry(10); // let adbd finish starting after boot
             while (running) {
                 try {
                     Log.i(TAG, "Starting persistent local ADB supervisor");
 
-                    new LocalAdb(getApplicationContext())
-                            .runShellPersistent(SUPERVISOR);
+                    adb.runShellPersistent(RemoteButtonSettings.initialConfigCommand(this) + SUPERVISOR);
 
                     Log.w(TAG, "Persistent ADB supervisor exited");
+                } catch (LocalAdb.AuthorizationRequired e) {
+                    Log.i(TAG, e.getMessage());
+                    retrySeconds = 60;
                 } catch (Exception e) {
                     Log.w(TAG, "ADB supervisor disconnected", e);
+                    retrySeconds = Math.min(60, retrySeconds * 2);
                 }
 
                 if (!running) break;
 
-                try {
-                    Thread.sleep(3000);
-                } catch (InterruptedException e) {
-                    break;
-                }
+                awaitRetry(retrySeconds);
             }
         }, "CleanYourTV-AdbSupervisor");
 
         worker.start();
     }
 
+    private void awaitRetry(int seconds) {
+        synchronized (retryLock) {
+            if (!retryNow && running) {
+                try { retryLock.wait(seconds * 1000L); }
+                catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            }
+            retryNow = false;
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_AUTHORIZE.equals(intent.getAction())) {
+            LocalAdb.requestAuthorization(this);
+            synchronized (retryLock) {
+                retryNow = true;
+                retryLock.notifyAll();
+            }
+        }
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
         running = false;
+        if (adb != null) adb.close();
         if (worker != null) worker.interrupt();
         super.onDestroy();
     }

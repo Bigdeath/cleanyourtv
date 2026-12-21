@@ -19,16 +19,65 @@ final class LocalAdb {
     private static final int CNXN=0x4e584e43, AUTH=0x48545541, OPEN=0x4e45504f, OKAY=0x59414b4f, CLSE=0x45534c43, WRTE=0x45545257;
     private static final int VERSION=0x01000000;
     private final Context ctx;
+    private static final Object KEY_LOCK = new Object();
+    private static long promptUntil;
+    private static long lastPromptAt = -120_000L;
+    private static final String AUTH_REQUEST = "initial_authorization_pending";
+    static final class AuthorizationRequired extends IOException {
+        AuthorizationRequired() { super("ADB authorization required; open Launcher settings to authorize"); }
+    }
+
+    static void requestAuthorization(Context c) {
+        synchronized (KEY_LOCK) {
+            promptUntil = android.os.SystemClock.elapsedRealtime() + 120_000L;
+        }
+    }
+
+    private boolean takePromptPermission() {
+        synchronized (KEY_LOCK) {
+            android.content.SharedPreferences pref = ctx.getSharedPreferences("local_adb", 0);
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastPromptAt < 120_000L) return false;
+            boolean initial = pref.getBoolean(AUTH_REQUEST, false);
+            boolean requested = promptUntil > now;
+            if (!initial && !requested) return false;
+            if (!pref.edit().remove(AUTH_REQUEST).commit()) return false;
+            promptUntil = 0;
+            lastPromptAt = now;
+            return true;
+        }
+    }
+    private Socket activeSocket;
+    private boolean stopped;
+
+    synchronized void close() {
+        stopped = true;
+        if (activeSocket != null) {
+            try { activeSocket.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    private synchronized Socket openSocket() throws IOException {
+        if (stopped) throw new IOException("ADB client stopped");
+        activeSocket = new Socket();
+        return activeSocket;
+    }
     LocalAdb(Context c) {ctx=c.getApplicationContext();}
 
     private KeyPair getKey() throws Exception {
+        synchronized (KEY_LOCK) { return getOrCreateKey(); }
+    }
+
+    private KeyPair getOrCreateKey() throws Exception {
         android.content.SharedPreferences pref=ctx.getSharedPreferences("local_adb",0);
         String priv=pref.getString("private",null), pub=pref.getString("public",null);
         KeyFactory f=KeyFactory.getInstance("RSA");
         if(priv!=null && pub!=null) return new KeyPair(f.generatePublic(new X509EncodedKeySpec(Base64.decode(pub,Base64.DEFAULT))),f.generatePrivate(new PKCS8EncodedKeySpec(Base64.decode(priv,Base64.DEFAULT))));
+        // Never silently replace a partially missing / damaged key: that changes the fingerprint.
+        if (priv != null || pub != null) throw new IOException("Incomplete stored ADB key; restore app data");
         KeyPairGenerator g=KeyPairGenerator.getInstance("RSA"); g.initialize(2048);
         KeyPair pair=g.generateKeyPair();
-        if(!pref.edit().putString("private",Base64.encodeToString(pair.getPrivate().getEncoded(),Base64.NO_WRAP)).putString("public",Base64.encodeToString(pair.getPublic().getEncoded(),Base64.NO_WRAP)).commit()) throw new IOException("ADB key not persisted");
+        if(!pref.edit().putString("private",Base64.encodeToString(pair.getPrivate().getEncoded(),Base64.NO_WRAP)).putString("public",Base64.encodeToString(pair.getPublic().getEncoded(),Base64.NO_WRAP)).putBoolean(AUTH_REQUEST,true).commit()) throw new IOException("ADB key not persisted");
         return pair;
     }
     private static byte[] fixedLittle(BigInteger v,int size) {
@@ -84,10 +133,11 @@ final class LocalAdb {
     private void runShell(String command, boolean persistent)throws Exception {
         KeyPair keys=getKey();
         Log.i(TAG, "Local ADB: key ready, connecting to loopback:5555");
-        Socket socket=new Socket();socket.connect(new InetSocketAddress("127.0.0.1",5555),2500);
-        socket.setSoTimeout(12000);
-        Log.i(TAG, "Local ADB: TCP connected");
+        Socket socket=openSocket();
         try {
+            socket.connect(new InetSocketAddress("127.0.0.1",5555),2500);
+            socket.setSoTimeout(12000);
+            Log.i(TAG, "Local ADB: TCP connected");
             InputStream in=socket.getInputStream();OutputStream out=socket.getOutputStream();
             send(out,CNXN,VERSION,4096,"host::cleanyourtv\0".getBytes(StandardCharsets.US_ASCII));
             boolean signed=false, sentKey=false,ready=false;
@@ -97,13 +147,17 @@ final class LocalAdb {
                 if(p.cmd==CNXN){ready=true;break;}
                 if(p.cmd!=AUTH || p.a0!=1) continue;
                 if(!signed){Log.i(TAG,"ADB signing AUTH token");send(out,AUTH,2,0,signature(keys.getPrivate(),p.data));signed=true;}
-                else if(!sentKey){Log.i(TAG,"ADB sending public key");send(out,AUTH,3,0,publicKey((RSAPublicKey)keys.getPublic()));sentKey=true;}
-                else throw new IOException("Local ADB authorization pending; accept TV prompt");
+                else if(!sentKey && takePromptPermission()){
+                    Log.i(TAG,"ADB sending public key once; awaiting user approval");
+                    socket.setSoTimeout(120000);
+                    send(out,AUTH,3,0,publicKey((RSAPublicKey)keys.getPublic()));sentKey=true;
+                }
+                else throw new AuthorizationRequired();
             }
             if(!ready)throw new IOException("ADB handshake incomplete");
             Log.i(TAG,"ADB authenticated, executing shell");
             send(out,OPEN,1,0,("shell:"+command+"\0").getBytes(StandardCharsets.UTF_8));
-            if (persistent) socket.setSoTimeout(0);
+            if (persistent) socket.setSoTimeout(60000); // Supervisor sends a heartbeat every 15 seconds.
             int remote=-1;
             for(int i=0; persistent || i<20; i++) {
                 Packet p=recv(in);
@@ -117,6 +171,9 @@ final class LocalAdb {
             }
             if(remote>=0){Log.i(TAG,"ADB shell opened, no close yet");send(out,CLSE,1,remote,null);}
             else throw new IOException("ADB shell did not open");
-        } finally {socket.close();}
+        } finally {
+            socket.close();
+            synchronized (this) { if (activeSocket == socket) activeSocket = null; }
+        }
     }
 }

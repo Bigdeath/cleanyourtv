@@ -70,3 +70,26 @@ Original project:
 https://github.com/Gathin23/cleanyourtv
 
 Licensed under the original MIT license.
+
+## Fork update – upstream v3.7.0 (2026-12-21)
+
+- Updated upstream from v2.5 to v3.7.0.
+- Preserved dynamic wallpapers, Immich Kiosk support,
+  remote button mappings and Google TV Cast fixes.
+- Added adjustable dock position (0–100%).
+- Added independent dock background opacity (0–100%).
+- Added live layout preview and persistent settings.
+- Moved App Library into the top bar.
+- Reduced dock title size and improved typography.
+- Refined dock positioning and bottom-edge clearance.
+- Reduced repeated local ADB authorization prompts.
+- Added native screensaver activation via Back using
+  local ADB (verified on Google TV Streamer).
+- Verified screensaver settings are accessible again.
+
+Validation:
+- Release build and JVM tests passed.
+- Upgrade installed without deleting existing app data.
+- Dock positions and screensaver activation tested on TV.
+- Screensaver Binder compatibility on other devices unverified.
+- Long-term ADB authorization stability still to be verified.

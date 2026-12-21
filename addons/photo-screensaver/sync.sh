@@ -11,6 +11,11 @@
 #        TV_HOST=192.168.1.50 START=1 addons/photo-screensaver/sync.sh             # and show it now
 #        TV_HOST=192.168.1.50 addons/photo-screensaver/sync.sh --off               # previous screensaver back, pictures removed
 set -euo pipefail
+# The picture-name check below matches with an ASCII range, `^[A-Za-z0-9_.-]+$`, and in a Turkish locale
+# bash leaves i and I out of [A-Za-z] (glibc's collation, the same reason tools/disable.sh pins it, #3286),
+# so a picture called `trip.2023.12.02.jpg` was refused as "use letters, digits, - _ and . only" - a rule
+# its name does not break - and the sync stopped before anything was sent. Match names by bytes.
+export LC_ALL=C
 HERE="$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd))"
 FOLDER="${1:-$HERE/pictures}"
 case "$FOLDER" in --off|/*|?:*) ;; *) FOLDER="$(pwd -W 2>/dev/null || pwd)/$FOLDER" ;; esac
@@ -33,6 +38,8 @@ tv() { "$PY" -I tv.py "$@"; }
 md5() { "$PY" -I -c 'import hashlib,sys; print(hashlib.md5(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 
 [[ "$IDLE_MINUTES" =~ ^[0-9]+$ ]] && [ "$IDLE_MINUTES" -le 1440 ] || { echo "IDLE_MINUTES takes 1 to 1440" >&2; exit 1; }
+# Base 10: bash reads 08 and 09 as bad octal and the timeout was never set.
+IDLE_MINUTES=$((10#$IDLE_MINUTES))
 [[ "$SECONDS_PER_PICTURE" =~ ^[0-9]+$ ]] && [ "$SECONDS_PER_PICTURE" -ge 5 ] && [ "$SECONDS_PER_PICTURE" -le 3600 ] \
   || { echo "SECONDS_PER_PICTURE takes 5 to 3600" >&2; exit 1; }
 tv "pm path $PKG; true" | grep -q package: \
@@ -74,7 +81,7 @@ done <<< "$ON_TV"
 SENT=0
 for F in ${FILES[@]+"${FILES[@]}"}; do
   NAME=$(basename "$F")
-  printf '%s\n' "$ON_TV" | grep -qx "$(md5 "$F")  $NAME" && continue
+  printf '%s\n' "$ON_TV" | grep -Fqx "$(md5 "$F")  $NAME" && continue
   echo "sending $NAME"
   "$PY" -I b64push.py "$F" "$TMP-$NAME" | grep md5 || { echo "sending $NAME failed; run the script again to resume" >&2; exit 1; }
   # Written through the app's FilesProvider so the app owns the file (on TCL G10 a copied one gives EACCES).
